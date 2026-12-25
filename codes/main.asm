@@ -4,7 +4,9 @@
 
 .DATA
 
-; declare variables here
+; declare variables here 
+
+prompt1 db "Hello World!$"
 
 .CODE
 MAIN PROC
@@ -14,7 +16,12 @@ MAIN PROC
 MOV AX,@DATA
 MOV DS,AX
  
-; enter your code here
+; code starts here
+lea dx, prompt1
+mov ah, 09
+int 21h
+
+
 
 
 
