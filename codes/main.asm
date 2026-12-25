@@ -39,7 +39,16 @@ list_count    db 0
 choice_index  dw 0
                          
                      
+res_zone    db 0
+r_index     dw 0
+z_cands     db 0
+z_total     db 0
+z_max       db 0
+z_ties      db 0
+z_winner    dw 0       
 
+zone_done    db 3 dup(0)   ; 1 = constituency is locked
+re_found     db 0
 
 
  
@@ -71,7 +80,8 @@ msg_hello   db 0DH,0AH,"Login successful. Welcome, $"
 option3     db 0DH,0AH,"3 - Admin$"
 msg_apass   db 0DH,0AH,"Admin password: $"
 msg_denied  db 0DH,0AH,"Access denied$"
-msg_amenu   db 0DH,0AH,"ADMIN: 1 - Add Candidate, 2 - Approve Voters, 3 - Back",0DH,0AH,"$"
+msg_amenu   db 0DH,0AH,"ADMIN: 1 - Add Candidate, 2 - Approve Voters, 3 - Close Election, 4 - Re-election, 5 - Back",0DH,0AH,"$"
+msg_eclosed db 0DH,0AH,"Election closed$"
 msg_cname   db 0DH,0AH,"Candidate name: $"
 msg_zfull   db 0DH,0AH,"Constituency already has 3 candidates$"
 msg_cdup    db 0DH,0AH,"Candidate already exists$"
@@ -92,7 +102,22 @@ msg_choose  db 0DH,0AH,"Your choice: $"
 msg_confirm db 0DH,0AH,"Confirm? (y/n): $"
 msg_cast    db 0DH,0AH,"Vote cast successfully$"
                                                          
-                                                         
+option4     db 0DH,0AH,"4 - Results$"
+msg_rtitle  db "ELECTION RESULTS$"
+msg_ropen   db 0DH,0AH,"Status: Election is ongoing$"
+msg_rzone   db 0DH,0AH,0DH,0AH,"Constituency $"
+msg_colon   db ": $"
+msg_votes   db " votes ($"
+msg_pct     db "%)$"
+msg_total   db 0DH,0AH,"Total votes: $"
+msg_winner  db 0DH,0AH,"Winner: $"
+msg_tie     db 0DH,0AH,"Result: Tie$"
+msg_novotes db 0DH,0AH,"Result: No votes cast$"       
+
+msg_notclosed db 0DH,0AH,"Close the election first$"
+msg_notie     db 0DH,0AH,"No tied constituency$"
+msg_restart   db 0DH,0AH,"Re-election started in constituency $"
+msg_zdone     db 0DH,0AH,"Voting is over in your constituency$"                                                  
                                           
 
 ;macros
@@ -138,7 +163,11 @@ not_reg:
     jne not_admin
     jmp go_admin
 not_admin:
-    jmp MENU           ; invalid choice
+    cmp option, 4
+    jne not_res
+    jmp go_result
+not_res:
+    jmp MENU
 endm
 
 
@@ -163,7 +192,9 @@ printmsg option1
 
 printmsg option2      
 
-printmsg option3
+printmsg option3  
+
+printmsg option4
 
 newline
 
@@ -197,6 +228,14 @@ registration:
 go_admin:
     clrscr
     CALL ADMINPROC
+    clrscr
+    jmp MENU 
+    
+go_result:
+    clrscr
+    CALL RESULTPROC
+    mov ah, 01h        ; any key
+    int 21h
     clrscr
     jmp MENU
 
@@ -435,18 +474,30 @@ admin_menu:
     printmsg msg_amenu
     MOV AH, 01h
     INT 21h
-    CMP AL, '3'
-    JE admin_back
     CMP AL, '1'
     JE do_cand
     CMP AL, '2'
     JE do_approve
+    CMP AL, '3'
+    JE do_close
+    CMP AL, '4'
+    JE do_reelect 
+    CMP AL, '5'
+    JE admin_back
     JMP admin_menu
 do_cand:
     CALL ADDCAND
     JMP admin_menu
 do_approve:
     CALL APPROVE
+    JMP admin_menu
+do_close:
+    MOV election_open, 0
+    printmsg msg_eclosed
+    JMP admin_menu
+
+do_reelect:
+    CALL REELECT
     JMP admin_menu
 admin_back:
     RET
@@ -624,6 +675,16 @@ VOTE PROC
     RET
 v_open:
     MOV BX, current_voter
+    MOV AL, voter_constituencies[BX]
+    MOV AH, 0
+    MOV SI, AX
+    DEC SI
+    CMP zone_done[SI], 1
+    JNE v_zone_open
+    printmsg msg_zdone
+    RET
+v_zone_open:
+    MOV BX, current_voter
     CMP voter_status[BX], 0
     JE v_list
     printmsg msg_voted
@@ -698,6 +759,213 @@ v_cast:
     MOV voter_status[BX], 1
     printmsg msg_cast
     RET
-VOTE ENDP
+VOTE ENDP  
+
+
+
+;result
+RESULTPROC PROC
+    printmsg msg_rtitle
+    CMP election_open, 1
+    JE rs_open
+    printmsg msg_closed
+    JMP rs_start
+rs_open:
+    printmsg msg_ropen
+rs_start:
+    MOV res_zone, 1
+rs_zone:
+    printmsg msg_rzone
+    MOV AL, res_zone
+    MOV AH, 0
+    CALL PRINTNUM
+
+   
+    CALL TALLY
+    CMP z_cands, 0
+    JNE rs_print
+    printmsg msg_nocand
+    JMP rs_next_zone
+
+    ; pass 2: each candidate's stats
+rs_print:
+    MOV r_index, 0
+rs_cand:
+    MOV SI, r_index
+    CMP SI, cand_count
+    JB rs_check
+    JMP rs_summary
+rs_check:
+    MOV AL, res_zone
+    CMP cand_zones[SI], AL
+    JE rs_show
+    JMP rs_cand_next
+rs_show:
+    newline
+    MOV AX, r_index
+    MOV BL, 20
+    MUL BL
+    LEA DX, cand_names
+    ADD DX, AX
+    MOV AH, 09h
+    INT 21h
+
+    printmsg msg_colon
+    MOV AL, cand_votes[SI]
+    MOV AH, 0
+    CALL PRINTNUM
+    printmsg msg_votes
+
+    MOV AL, 0
+    CMP z_total, 0          ; avoid divide by zero
+    JE rs_pct
+    MOV AL, cand_votes[SI]
+    MOV BL, 100
+    MUL BL                  ; AX = votes * 100
+    DIV z_total             ; AL = percentage
+rs_pct:
+    MOV AH, 0
+    CALL PRINTNUM
+    printmsg msg_pct
+rs_cand_next:
+    INC r_index
+    JMP rs_cand
+
+rs_summary:
+    printmsg msg_total
+    MOV AL, z_total
+    MOV AH, 0
+    CALL PRINTNUM
+
+    CMP election_open, 0
+    JE rs_final
+    MOV BL, res_zone
+    MOV BH, 0
+    DEC BX
+    CMP zone_done[BX], 1
+    JNE rs_next_zone
+rs_final:
+    CMP z_total, 0
+    JNE rs_has_votes
+    printmsg msg_novotes
+    JMP rs_next_zone
+rs_has_votes:
+    CMP z_ties, 1
+    JE rs_winner
+    printmsg msg_tie
+    JMP rs_next_zone
+rs_winner:
+    printmsg msg_winner
+    MOV AX, z_winner
+    MOV BL, 20
+    MUL BL
+    LEA DX, cand_names
+    ADD DX, AX
+    MOV AH, 09h
+    INT 21h
+
+rs_next_zone:
+    INC res_zone
+    CMP res_zone, 3
+    JA rs_done
+    JMP rs_zone
+rs_done:
+    RET
+RESULTPROC ENDP
+
+
+
+;reelection
+TALLY PROC              ; counts constituency res_zone
+    MOV z_cands, 0
+    MOV z_total, 0
+    MOV z_max, 0
+    MOV z_ties, 0
+    XOR SI, SI
+    MOV CX, cand_count
+    JCXZ t_done
+t_loop:
+    MOV AL, res_zone
+    CMP cand_zones[SI], AL
+    JNE t_next
+    INC z_cands
+    MOV AL, cand_votes[SI]
+    ADD z_total, AL
+    CMP AL, z_max
+    JB t_next
+    JA t_newmax
+    INC z_ties
+    JMP t_next
+t_newmax:
+    MOV z_max, AL
+    MOV z_ties, 1
+    MOV z_winner, SI
+t_next:
+    INC SI
+    LOOP t_loop
+t_done:
+    RET
+TALLY ENDP
+
+REELECT PROC
+    CMP election_open, 0
+    JE re_start
+    printmsg msg_notclosed
+    RET
+re_start:
+    MOV re_found, 0
+    MOV res_zone, 1
+re_zone:
+    CALL TALLY
+    MOV BL, res_zone
+    MOV BH, 0
+    DEC BX
+    MOV zone_done[BX], 1    ; locked unless tied
+    CMP z_total, 0
+    JE re_next
+    CMP z_ties, 1
+    JBE re_next
+
+    MOV zone_done[BX], 0
+    MOV re_found, 1
+    MOV AL, res_zone
+    XOR SI, SI
+    MOV CX, cand_count
+re_votes:
+    CMP cand_zones[SI], AL
+    JNE re_votes_next
+    MOV cand_votes[SI], 0
+re_votes_next:
+    INC SI
+    LOOP re_votes
+
+    XOR SI, SI
+    MOV CX, voter_count
+re_voters:
+    CMP voter_constituencies[SI], AL
+    JNE re_voters_next
+    MOV voter_status[SI], 0
+re_voters_next:
+    INC SI
+    LOOP re_voters
+
+    printmsg msg_restart
+    MOV AL, res_zone
+    MOV AH, 0
+    CALL PRINTNUM
+re_next:
+    INC res_zone
+    CMP res_zone, 3
+    JA re_done
+    JMP re_zone
+re_done:
+    CMP re_found, 1
+    JE re_open
+    printmsg msg_notie
+    RET
+re_open:
+    MOV election_open, 1
+    RET
+REELECT ENDP
 
     END MAIN
