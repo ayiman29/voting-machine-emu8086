@@ -15,6 +15,10 @@ An 8086 assembly-language voting system that runs in DOS-compatible environments
 - Election results showing votes, percentages, totals, winners, and ties
 - Re-election support for tied constituencies after the election closes
 
+## Screenshots
+
+<img width="643" height="363" alt="image" src="https://github.com/user-attachments/assets/ab085415-e611-4a51-b192-a615e6886125" />
+
 ## Requirements
 
 - EMU8086 or another 8086/DOS emulator
