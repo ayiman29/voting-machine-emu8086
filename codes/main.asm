@@ -20,7 +20,19 @@ voter_approval db 100 dup(0)
 
 current_voter dw 0
 attempts      db 3
-entered_pin   db 4 dup(0)
+entered_pin   db 4 dup(0)  
+
+
+admin_pass dw 1234
+
+cand_count dw 0
+cand_names db 180 dup('$')   ; 9 names x 20
+cand_zones db 9 dup(0)
+cand_votes db 9 dup(0)
+new_zone   db 0
+new_offset dw 0
+
+
 
 
  
@@ -46,7 +58,17 @@ msg_done  db 0DH,0AH,"Registered. Awaiting approval$"
 msg_noid    db 0DH,0AH,"ID not found$"
 msg_wrong   db 0DH,0AH,"Wrong PIN",0DH,0AH,"$"
 msg_locked  db 0DH,0AH,"Too many attempts$"
-msg_hello   db 0DH,0AH,"Login successful. Welcome, $"
+msg_hello   db 0DH,0AH,"Login successful. Welcome, $"  
+
+
+option3     db 0DH,0AH,"3 - Admin$"
+msg_apass   db 0DH,0AH,"Admin password: $"
+msg_denied  db 0DH,0AH,"Access denied$"
+msg_amenu   db 0DH,0AH,"ADMIN: 1 - Add Candidate, 2 - Back",0DH,0AH,"$"
+msg_cname   db 0DH,0AH,"Candidate name: $"
+msg_zfull   db 0DH,0AH,"Constituency already has 3 candidates$"
+msg_cdup    db 0DH,0AH,"Candidate already exists$"
+msg_cdone   db 0DH,0AH,"Candidate added$"
  
 
 ;macros
@@ -78,11 +100,21 @@ clrscr macro
 endm
 
 optionhandler macro option
-    cmp option, 1h
-    je login
+    local not_login, not_reg, not_admin
+
+    cmp option, 1
+    jne not_login
+    jmp login
+not_login:
+    cmp option, 2
+    jne not_reg
     jmp registration
-    
-    
+not_reg:
+    cmp option, 3
+    jne not_admin
+    jmp go_admin
+not_admin:
+    jmp MENU           ; invalid choice
 endm
 
 
@@ -105,14 +137,15 @@ printmsg welcome2
 
 printmsg option1
 
-printmsg option2
+printmsg option2      
+
+printmsg option3
 
 newline
 
 mov ah, 01h
 int 21h
 sub al, 30h   
-
 
 
 optionhandler al
@@ -133,6 +166,13 @@ registration:
     CALL REGISTER
     mov ah, 01h        ; ANY KEYS
     int 21h
+    clrscr
+    jmp MENU    
+    
+    
+go_admin:
+    clrscr
+    CALL ADMINPROC
     clrscr
     jmp MENU
 
@@ -342,7 +382,118 @@ wrong_pin:
     JNZ ask_pin
     printmsg msg_locked
     RET
-LOGINPROC ENDP
+LOGINPROC ENDP  
+
+
+
+
+;candidate
+; ADMIN
+ADMINPROC PROC
+    printmsg msg_apass
+    CALL READNUM
+    CMP AX, admin_pass
+    JE admin_menu
+    printmsg msg_denied
+    MOV AH, 01h             ; any key
+    INT 21h
+    RET
+admin_menu:
+    printmsg msg_amenu
+    MOV AH, 01h
+    INT 21h
+    CMP AL, '2'
+    JE admin_back
+    CMP AL, '1'
+    JNE admin_menu
+    CALL ADDCAND
+    JMP admin_menu
+admin_back:
+    RET
+ADMINPROC ENDP
+
+; CANDIDATE REGISTRATION
+ADDCAND PROC
+    printmsg msg_zone
+    CALL READNUM
+    CMP AX, 1
+    JB c_badzone
+    CMP AX, 3
+    JBE c_zone_ok
+c_badzone:
+    printmsg msg_bad
+    RET
+c_zone_ok:
+    MOV new_zone, AL
+
+    ; count candidates in this constituency
+    XOR DL, DL
+    XOR BX, BX
+    MOV CX, cand_count
+    JCXZ c_has_space
+c_count:
+    CMP cand_zones[BX], AL
+    JNE c_count_next
+    INC DL
+c_count_next:
+    INC BX
+    LOOP c_count
+    CMP DL, 3
+    JB c_has_space
+    printmsg msg_zfull
+    RET
+c_has_space:
+    printmsg msg_cname
+    MOV AX, cand_count
+    MOV BL, 20
+    MUL BL                  ; AX = index * 20
+    MOV new_offset, AX
+    MOV DI, AX
+    MOV CX, 19
+c_name:
+    MOV AH, 01h
+    INT 21h
+    CMP AL, 0Dh
+    JE c_name_done
+    MOV cand_names[DI], AL
+    INC DI
+    LOOP c_name
+c_name_done:
+    MOV cand_names[DI], '$'
+    newline
+    CMP DI, new_offset      ; empty name?
+    JE c_badzone
+
+    ; compare with existing names
+    MOV CX, cand_count
+    JCXZ c_save
+    XOR BX, BX
+c_next:
+    MOV SI, BX
+    MOV DI, new_offset
+c_char:
+    MOV AL, cand_names[SI]
+    CMP AL, cand_names[DI]
+    JNE c_differ
+    CMP AL, '$'
+    JE c_same
+    INC SI
+    INC DI
+    JMP c_char
+c_differ:
+    ADD BX, 20
+    LOOP c_next
+c_save:
+    MOV BX, cand_count
+    MOV AL, new_zone
+    MOV cand_zones[BX], AL
+    INC cand_count
+    printmsg msg_cdone
+    RET
+c_same:
+    printmsg msg_cdup
+    RET
+ADDCAND ENDP
 
 
     END MAIN
