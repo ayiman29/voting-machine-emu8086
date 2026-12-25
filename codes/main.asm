@@ -5,7 +5,20 @@
 .DATA
 
 ; declare variables here 
-
+logo db "          ============================================================"
+     db 0DH,0AH,"                      #   #  ###  ##### ##### #   #  ####"
+     db 0DH,0AH,"                      #   # #   #   #     #   ##  # #    "
+     db 0DH,0AH,"                      #   # #   #   #     #   # # # #  ##"
+     db 0DH,0AH,"                       # #  #   #   #     #   #  ## #   #"
+     db 0DH,0AH,"                        #    ###    #   ##### #   #  ### "
+     db 0DH,0AH
+     db 0DH,0AH,"                   #   #  ###   #### #   # ##### #   # #####"
+     db 0DH,0AH,"                   ## ## #   # #     #   #   #   ##  # #    "
+     db 0DH,0AH,"                   # # # ##### #     #####   #   # # # #### "
+     db 0DH,0AH,"                   #   # #   # #     #   #   #   #  ## #    "
+     db 0DH,0AH,"                   #   # #   #  #### #   # ##### #   # #####"
+     db 0DH,0AH,"          ============================================================"
+     db 0DH,0AH,"$"
 ;data
 voter_count dw 0
 
@@ -183,8 +196,11 @@ MOV DS,AX
  
 ; code starts here
 
-MENU:  
-printmsg welcome1
+MENU:
+clrscr
+printmsg logo
+printmsg welcome1 
+
 
 printmsg welcome2
 
