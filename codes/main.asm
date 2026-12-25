@@ -33,6 +33,10 @@ new_zone   db 0
 new_offset dw 0      
 appr_index   dw 0
 pending      db 0
+election_open db 1
+listed        db 3 dup(0)    ; real index of each listed candidate
+list_count    db 0
+choice_index  dw 0
                          
                      
 
@@ -78,7 +82,15 @@ msg_vzone    db 0DH,0AH,"Constituency: $"
 msg_ask      db 0DH,0AH,"Approve? (y/n): $"
 msg_approved db 0DH,0AH,"Approved$"
 msg_nopend   db 0DH,0AH,"No pending voters$"
-msg_pending  db 0DH,0AH,"Awaiting admin approval$"
+msg_pending  db 0DH,0AH,"Awaiting admin approval$"         
+msg_closed  db 0DH,0AH,"Election is over$"
+msg_voted   db 0DH,0AH,"You have already voted$"
+msg_cands   db 0DH,0AH,"Candidates in your constituency:$"
+msg_dash    db " - $"
+msg_nocand  db 0DH,0AH,"No candidates yet$"
+msg_choose  db 0DH,0AH,"Your choice: $"
+msg_confirm db 0DH,0AH,"Confirm? (y/n): $"
+msg_cast    db 0DH,0AH,"Vote cast successfully$"
                                                          
                                                          
                                           
@@ -393,6 +405,7 @@ is_approved:
     ADD DX, AX
     MOV AH, 09h
     INT 21h
+    CALL VOTE
     RET
 wrong_pin:
     printmsg msg_wrong
@@ -600,6 +613,91 @@ pn_print:
     LOOP pn_print
     RET
 PRINTNUM ENDP
+              
+              
+;voting
+; VOTING
+VOTE PROC
+    CMP election_open, 1
+    JE v_open
+    printmsg msg_closed
+    RET
+v_open:
+    MOV BX, current_voter
+    CMP voter_status[BX], 0
+    JE v_list
+    printmsg msg_voted
+    RET
+v_list:
+    MOV list_count, 0
+    printmsg msg_cands
+    XOR SI, SI              ; candidate index
+    MOV CX, cand_count
+    JCXZ v_listed
+v_scan:
+    MOV BX, current_voter
+    MOV AL, voter_constituencies[BX]
+    CMP cand_zones[SI], AL
+    JNE v_skip
 
+    MOV BL, list_count
+    MOV BH, 0
+    MOV AX, SI
+    MOV listed[BX], AL      ; remember real index
+    INC list_count
+
+    newline
+    MOV AH, 02h
+    MOV DL, list_count
+    ADD DL, '0'
+    INT 21h
+    printmsg msg_dash
+    MOV AX, SI
+    MOV BL, 20
+    MUL BL
+    LEA DX, cand_names
+    ADD DX, AX
+    MOV AH, 09h
+    INT 21h
+v_skip:
+    INC SI
+    LOOP v_scan
+v_listed:
+    CMP list_count, 0
+    JNE v_choose
+    printmsg msg_nocand
+    RET
+v_choose:
+    printmsg msg_choose
+    MOV AH, 01h
+    INT 21h
+    SUB AL, '1'             ; '1' becomes 0
+    CMP AL, list_count
+    JB v_valid
+    printmsg msg_bad
+    JMP v_choose
+v_valid:
+    MOV BL, AL
+    MOV BH, 0
+    MOV AL, listed[BX]
+    MOV AH, 0
+    MOV choice_index, AX
+
+    printmsg msg_confirm
+    MOV AH, 01h
+    INT 21h
+    CMP AL, 'y'
+    JE v_cast
+    CMP AL, 'Y'
+    JE v_cast
+    JMP v_list
+v_cast:
+    MOV BX, choice_index
+    INC cand_votes[BX]
+    MOV BX, current_voter
+    MOV voter_status[BX], 1
+    printmsg msg_cast
+    RET
+VOTE ENDP
 
     END MAIN
