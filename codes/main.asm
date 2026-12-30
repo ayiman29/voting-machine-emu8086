@@ -130,7 +130,9 @@ msg_novotes db 0DH,0AH,"Result: No votes cast$"
 msg_notclosed db 0DH,0AH,"Close the election first$"
 msg_notie     db 0DH,0AH,"No tied constituency$"
 msg_restart   db 0DH,0AH,"Re-election started in constituency $"
-msg_zdone     db 0DH,0AH,"Voting is over in your constituency$"                                                  
+msg_zdone     db 0DH,0AH,"Voting is over in your constituency$"  
+
+option5 db 0DH, 0AH, "5 - Exit$"                                                
                                           
 
 ;macros
@@ -162,24 +164,33 @@ clrscr macro
 endm
 
 optionhandler macro option
-    local not_login, not_reg, not_admin
+    local not_login, not_reg, not_admin, not_res, not_exit
 
     cmp option, 1
     jne not_login
     jmp login
+
 not_login:
     cmp option, 2
     jne not_reg
     jmp registration
+
 not_reg:
     cmp option, 3
     jne not_admin
     jmp go_admin
+
 not_admin:
     cmp option, 4
     jne not_res
     jmp go_result
+
 not_res:
+    cmp option, 5
+    jne not_exit
+    jmp exit_program
+
+not_exit:
     jmp MENU
 endm
 
@@ -210,7 +221,9 @@ printmsg option2
 
 printmsg option3  
 
-printmsg option4
+printmsg option4      
+
+printmsg option5
 
 newline
 
@@ -253,13 +266,15 @@ go_result:
     mov ah, 01h        ; any key
     int 21h
     clrscr
-    jmp MENU
+    jmp MENU    
+    
+exit_program:
+
+    MOV AX, 4C00H
+    INT 21H
 
 
  
-ENDD:
-
-
 
 
 

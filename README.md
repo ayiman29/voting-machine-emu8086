@@ -14,6 +14,7 @@ An 8086 assembly-language voting system that runs in DOS-compatible environments
 - Maximum of 3 candidates per constituency
 - Election results showing votes, percentages, totals, winners, and ties
 - Re-election support for tied constituencies after the election closes
+- Exit option to close the program and return to DOS
 
 ## Screenshots
 
@@ -67,11 +68,18 @@ Main Menu
 |   |-- Enter password
 |   `-- Manage candidates and voters
 |
-`-- 4 Results
-    `-- View constituency counts and winners
+|-- 4 Results
+|   `-- View constituency counts and winners
+|
+`-- 5 Exit
+    `-- Close the program and return to DOS
 ```
 
 ## User Guide
+
+### Main Menu
+
+Select `5 - Exit` from the main menu to close the program and return to DOS/EMU8086. Exiting discards all in-memory voter, candidate, and election data.
 
 ### Registration
 
